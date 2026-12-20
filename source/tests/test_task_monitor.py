@@ -59,6 +59,16 @@ class TaskMonitorTests(unittest.TestCase):
             self.monitor.sample(time.time())
         self.assertEqual(self.monitor.finished.pop()[1], Completion("D", "Codex task"))
 
+    def test_active_turn_picks_up_saved_rename_without_using_prompt(self):
+        self.emit("task_started", started_at=self.now - 1)
+        self.assertEqual(self.monitor.sample(self.now)[0].title, "Desktop task")
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as db, db:
+            db.execute("UPDATE threads SET name = 'Renamed chat' WHERE id = ?", (self.thread_id,))
+        self.assertEqual(self.monitor.sample(self.now + 11)[0].title, "Renamed chat")
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as db, db:
+            db.execute("UPDATE threads SET name = NULL WHERE id = ?", (self.thread_id,))
+        self.assertEqual(self.monitor.sample(self.now + 22)[0].title, "Codex task")
+
     def test_attaches_to_active_desktop_turn_and_reads_only_new_records(self):
         self.emit("task_started", started_at=self.now - 90)
         self.append({"type": "response_item", "payload": {"text": "x" * 180_000}})

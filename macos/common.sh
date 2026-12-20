@@ -26,10 +26,15 @@ find_python() {
 }
 
 prepare_environment() {
-    local mode="$1" python requirements fingerprint
+    local mode="$1" python requirements imports fingerprint
     environment="$support/python-$mode"
-    requirements=requirements.txt
-    [[ "$mode" == usb ]] || requirements=requirements-ble.txt
+    if [[ "$mode" == usb ]]; then
+        requirements=requirements.txt
+        imports="import serial"
+    else
+        requirements=requirements-ble.txt
+        imports="import bleak, tkinter"
+    fi
     if ! python=$(find_python); then
         printf '%s\n' 'Install Python 3.11 or later using the macOS installer from Python.org.'
         if ask 'Open the official Python download page?'; then
@@ -41,10 +46,8 @@ prepare_environment() {
     fingerprint=$(shasum -a 256 "$requirements")
     if [[ -x "$environment/bin/python" && -f "$environment/.requirements" ]] &&
        [[ "$(cat "$environment/.requirements")" == "$fingerprint" ]] &&
-       "$environment/bin/python" -c 'import serial' >/dev/null 2>&1; then
-        if [[ "$mode" == usb ]] || "$environment/bin/python" -c 'import bleak, tkinter' >/dev/null 2>&1; then
-            return
-        fi
+       "$environment/bin/python" -c "$imports" >/dev/null 2>&1; then
+        return
     fi
     ask "Install or refresh the private Python environment for $mode from PyPI?" || return 1
     umask 077

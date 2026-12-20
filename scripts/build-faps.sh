@@ -18,7 +18,9 @@ build() {
         echo "Expected the $name $version SDK in the supplied uFBT home." >&2
         exit 1
     fi
-    (cd "$directory" && UFBT_HOME="$sdk" "$ufbt" && cp "dist/$app.fap" "$output/codex_quotas-$flavour-$name-$version.fap")
+    (cd "$directory" && UFBT_HOME="$sdk" "$ufbt" &&
+        "$sdk/toolchain/current/bin/arm-none-eabi-objcopy" --remove-section=.gnu_debuglink \
+            "dist/$app.fap" "$output/codex_quotas-$flavour-$name-$version.fap")
 }
 build "$official" official 1.4.3 usb source/flipper codex_quotas
 build "$official" official 1.4.3 ble source/flipper_ble codex_quotas_ble

@@ -41,6 +41,7 @@ class Rollout:
     turn_id: str | None = None
     started_at: float | None = None
     title: str = "Codex task"
+    next_title_check: float = 0
     internal: bool = False
     finished_turn_id: str | None = None
 
@@ -148,12 +149,11 @@ class TaskMonitor:
             uri = (self.home / "state_5.sqlite").as_uri() + "?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=0.15)) as db:
                 columns = {column[1] for column in db.execute("PRAGMA table_info(threads)")}
-                if not {"name", "first_user_message", "preview"} <= columns:
+                if "name" not in columns:
                     return "Codex task"
-                title_column = ", title" if "title" in columns else ""
+                fields = ["name", *(field for field in ("first_user_message", "preview", "title") if field in columns)]
                 row = db.execute(
-                    "SELECT name, first_user_message, preview" + title_column + " FROM threads WHERE id = ?",
-                    (thread_id,),
+                    f"SELECT {', '.join(fields)} FROM threads WHERE id = ?", (thread_id,),
                 ).fetchone()
             if row and row[0]:
                 name = clean_title(row[0])
@@ -210,7 +210,7 @@ class TaskMonitor:
                     # The envelope timestamp is also produced by Codex at the start event.
                     state.started_at = timestamp(payload.get("started_at")) or timestamp(recorded_at)
                     if state.turn_id != turn_id:
-                        state.title = self.title(thread_id)
+                        state.next_title_check = 0
                     state.turn_id = turn_id
                 elif action in ("task_complete", "turn_aborted"):
                     # An event for a different turn cannot finish the running turn.
@@ -220,10 +220,9 @@ class TaskMonitor:
                     if state.finished_turn_id != turn_id and (
                         state.turn_id == turn_id or (ended_at is not None and ended_at >= self.started)
                     ):
-                        if state.title == "Codex task":
-                            state.title = self.title(thread_id)
+                        title = self.title(thread_id)
                         code = "S" if action == "turn_aborted" else ("F" if payload.get("error") else "D")
-                        self.finished.append((time.monotonic(), Completion(code, state.title)))
+                        self.finished.append((time.monotonic(), Completion(code, title)))
                     state.finished_turn_id = turn_id
                     state.turn_id = None
                     state.started_at = None
@@ -241,8 +240,9 @@ class TaskMonitor:
             except FileNotFoundError:
                 state = None
             if path in writers and state is not None and state.turn_id is not None and not state.internal:
-                if state.title == "Codex task":
+                if self.share_titles and now >= state.next_title_check:
                     state.title = self.title(thread_id)
+                    state.next_title_check = now + 10
                 elapsed = -1
                 if state.started_at is not None and 0 <= now - state.started_at <= MAX_ELAPSED_SECONDS:
                     elapsed = int(now - state.started_at)

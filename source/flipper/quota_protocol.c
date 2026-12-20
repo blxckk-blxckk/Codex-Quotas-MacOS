@@ -64,7 +64,7 @@ static QuotaMessage parse_line(const char* line, QuotaSnapshot* snapshot) {
         const char* position = line + 5;
         int32_t index;
         int32_t elapsed;
-        if(!read_field(&position, QUOTA_TASK_COUNT - 1, &index) || index < 0 ||
+        if(!read_field(&position, QUOTA_TASK_COUNT - 1, &index) || index < 0 || index >= QUOTA_TASK_COUNT ||
            !read_field(&position, 31536000, &elapsed) || *position++ != ' ') {
             return QuotaMessageInvalid;
         }

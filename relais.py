@@ -410,20 +410,20 @@ def run_usb(executable, demo, explicit_port, share_titles=False):
             for path in ports:
                 try:
                     if explicit_port is None and not Path(path).exists():
-                        report(f"{path} found. Waiting for the serial port.")
+                        report("Flipper found. Waiting for the serial port.")
                         continue
                     with serial.Serial(
                         path, 115200, timeout=0.7, write_timeout=2, exclusive=True
                     ) as link:
                         if not handshake(link):
-                            report(f"{path} opened, but the Flipper app did not respond.")
+                            report("Flipper app did not respond. Open Codex Quotas and quit qFlipper.")
                             continue
-                        print(f"Flipper connected · {path}", flush=True)
+                        print("Flipper connected over USB.", flush=True)
                         last_problem = None
                         updates.start()
                         session(link, updates, demo)
                 except (serial.SerialException, OSError) as error:
-                    report(str(error))
+                    report(str(error).replace(path, "the Flipper USB port"))
             time.sleep(1.5)
 
 

@@ -13,7 +13,7 @@ UFBT_HOME="$PWD/.ufbt/momentum" ufbt update --url "$MOMENTUM_SDK_URL"
 ./scripts/build-faps.sh ./dist .ufbt/official-1.4.3 .ufbt/official-1.5.1 .ufbt/momentum
 ```
 
-The generated FAPs are in `dist`. The firmware SDK validates imported symbols for each build. The release download includes the SDK-generated FAPs with debug sections removed. Debug ELF files and device firmware stay in the build environment.
+The generated FAPs are in `dist`. The release script removes the debug-link section so its checksum cannot depend on an external debug file or the local build path. The firmware SDK validates imported symbols for each build. The release download includes the SDK-generated FAPs with debug sections removed. Debug ELF files and device firmware stay in the build environment.
 
 ## Host regression tests
 

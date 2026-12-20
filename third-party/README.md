@@ -4,7 +4,7 @@
 
 This release modifies macOS USB discovery and reconnection, adds an authenticated Bluetooth companion and FAP, reads local task lifecycle events, makes title sharing opt-in, hardens the shared protocol parser, adds completion animations, and supplies setup, launch, test and packaging scripts. The complete modified application source travels with the FAPs in the macOS download, including the bitmap headers and screenshot renderer.
 
-[Dr. Mosfet's Codex Monitor](https://github.com/kamylwnb/codex-monitor) and the credited Kota lineage were consulted as design references. The BLE transport here uses Flipper SDK calls and the accompanying source is in `source/flipper_ble`. [Lopaka](https://lopaka.app/) was used for the completion artwork exports. The renderable animation sources are `source/flipper/*_animation.h`.
+[Dr. Mosfet's Codex Monitor](https://github.com/kamylwnb/codex-monitor) and the credited Kota lineage were consulted as design references. The BLE transport here uses Flipper SDK calls and the accompanying source is in `source/flipper_ble`. [Lopaka](https://lopaka.app/) was used for the completion artwork exports. See the [original artwork, licences and modification notices](animation-artwork/README.md). The renderable animation sources are `source/flipper/*_animation.h`.
 
 | Component | Notice | Corresponding upstream source |
 | --- | --- | --- |
