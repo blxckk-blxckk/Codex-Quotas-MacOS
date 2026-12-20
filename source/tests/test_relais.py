@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import pty
 import select
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -136,8 +137,7 @@ class IntegrationTests(unittest.TestCase):
         cls.lib.quota_remaining_percent.argtypes = [ctypes.c_int]
         cls.lib.quota_remaining_percent.restype = ctypes.c_int
         fake = cls.path / "codex"
-        fake.write_text(
-            f"#!{sys.executable}\n"
+        fake.with_suffix(".py").write_text(
             "import json, sys, time, os\n"
             "assert sys.argv[1:] == ['app-server', '--listen', 'stdio://']\n"
             "initialized = False\n"
@@ -164,7 +164,6 @@ class IntegrationTests(unittest.TestCase):
             "        raise AssertionError(method)\n"
             "    print(json.dumps(response), flush=True)\n"
         )
-        fake.chmod(0o755)
         thread_id = "00000000-0000-0000-0000-000000000001"
         date = datetime.now()
         directory = cls.path / date.strftime("sessions/%Y/%m/%d")
@@ -179,13 +178,15 @@ class IntegrationTests(unittest.TestCase):
             db.execute("CREATE TABLE threads (id TEXT, name TEXT, title TEXT)")
             db.execute("INSERT INTO threads VALUES (?, ?, ?)", (thread_id, "Local Codex task", "Prompt"))
         fake_lsof = cls.path / "lsof"
-        fake_lsof.write_text(
-            f"#!{sys.executable}\n"
+        fake_lsof.with_suffix(".py").write_text(
             "import os, time\n"
             "time.sleep(float(os.environ.get('FAKE_TASK_DELAY', '0')))\n"
             f"print({f'p42{chr(10)}f3{chr(10)}aw{chr(10)}n{rollout}'!r})\n"
         )
-        fake_lsof.chmod(0o755)
+        # A shebang cannot carry a Python interpreter path that contains spaces.
+        for launcher in (fake, fake_lsof):
+            launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$0.py" "$@"\n')
+            launcher.chmod(0o755)
 
 
     def setUp(self):
@@ -262,7 +263,7 @@ class IntegrationTests(unittest.TestCase):
                 process.communicate(timeout=3)
 
     def test_codex_to_usb_to_firmware_parser(self):
-        self.assertEqual(self.run_session(), 1)
+        self.assertEqual(self.run_session(target_message=1), 1)
         self.assertEqual(self.windows[0].used_percent, 27)
         self.assertGreaterEqual(self.windows[0].reset_seconds, 119)
         self.assertEqual(self.windows[1].used_percent, 64)

@@ -13,4 +13,6 @@ This release modifies macOS USB discovery and reconnection, adds an authenticate
 | PyObjC 13.1 | [MIT](PyObjC.txt) | [PyObjC upstream](https://github.com/ronaldoussoren/pyobjc), including Cocoa, CoreBluetooth and libdispatch bindings |
 | U8g2 and fonts for the preview renderer | [U8g2 and font notices](U8g2.txt) | [U8g2 snapshot used for previews](https://github.com/olikraus/u8g2/tree/761f68c0858aa370b4361d81ab8c4c452e76582e) |
 
+The previews use Helvetica Bold 8 (Adobe and Digital Equipment Corporation) and [HaxrCorp 4089](https://fontstruct.com/fontstructions/show/192981/haxrcorp_4089) by sahwar. See the X11 font notices in [U8g2.txt](U8g2.txt) and the [CC BY-SA 3.0 terms](CC-BY-SA-3.0.txt) for HaxrCorp. U8g2 converts those fonts to bitmap glyphs for rendering. The firmware itself uses the resident Flipper fonts via the platform Canvas API.
+
 The launcher installs Python dependencies from PyPI after consent. The project downloads contain the companion and application source, visual previews, and firmware-specific applications. The Python runtime, third-party wheels, Codex CLI, uFBT toolchain, and Flipper operating system are obtained separately from their respective publishers.
