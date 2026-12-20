@@ -8,8 +8,6 @@ See how much of your five-hour and weekly Codex quota is left, when each window 
 ![Flipper dashboard showing sample reset times](docs/media/usb-reset.png)
 ![Bluetooth task screen showing two generic task labels](docs/media/ble-tasks.png)
 
-These previews use the firmware's draw code and sample readings. The completion previews use the same animations and durations as the device.
-
 | Done | Stopped | Failed |
 | --- | --- | --- |
 | ![Done animation](docs/media/done.gif) | ![Stopped animation](docs/media/stopped.gif) | ![Failed animation](docs/media/failed.gif) |
@@ -50,7 +48,7 @@ Use Left or Right on the Flipper to switch between remaining, used, and active-t
 | --- | --- | --- | --- |
 | Official 1.5.1, API 88.2 | `codex_quotas-usb-official-1.5.1.fap` | `codex_quotas-ble-official-1.5.1.fap` | Build verified only. USB and Bluetooth operation is untested on this firmware. |
 | Official 1.4.3, API 87.1 | `codex_quotas-usb-official-1.4.3.fap` | `codex_quotas-ble-official-1.4.3.fap` | Build verified only. USB and Bluetooth operation is untested on this firmware. |
-| Momentum mntm-012, API 87.1 | `codex_quotas-usb-momentum-mntm-012.fap` | `codex_quotas-ble-momentum-mntm-012.fap` | USB live quota connection tested. Bluetooth live quotas, task timer, all three completion animations, and reconnection tested with an existing bond. Fresh pairing and USB screen playback pending. |
+| Momentum mntm-012, API 87.1 | `codex_quotas-usb-momentum-mntm-012.fap` | `codex_quotas-ble-momentum-mntm-012.fap` | USB live quota connection tested. Bluetooth live quotas, task timer, all three completion animations, and reconnection tested with an existing bond. Fresh pairing, USB screen playback, and ChatGPT desktop named task verification confirmed on the physical device. |
 
 Match the firmware family and version as well as the API number. The official-firmware downloads are evaluation builds. Other firmware versions are untested.
 
@@ -85,4 +83,4 @@ To update, close both Mac companions and exit the Flipper app. Replace the old e
 
 To uninstall, quit the companions and move the extracted Mac folder to Trash. In Finder, choose **Go → Go to Folder** and open `~/Library/Application Support`. Move **Codex Quotas** and **Codex Quotas BLE** to Trash if present. In qFlipper, delete the app FAPs from **SD Card → apps → Tools**. To remove the app's Bluetooth bond, forget the companion device in macOS Bluetooth settings and remove **SD Card → apps_data → codex_quotas_ble** in qFlipper. Python and Codex CLI are shared dependencies you can keep for other projects.
 
-[Changes in this release](CHANGELOG.md) · [Build and test from source](docs/BUILD.md) · [Attribution and third-party notices](third-party/README.md) · [GPL-3.0 licence](LICENSE) · [Instructions en français](LISEZ-MOI.md)
+[Changes in this release](CHANGELOG.md) · [Build and test from source](docs/BUILD.md) · [Attribution and third-party notices](third-party/README.md) · [GPL-3.0 licence](LICENSE)

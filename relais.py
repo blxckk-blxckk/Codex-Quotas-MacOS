@@ -37,7 +37,7 @@ ERROR_FRAME = b"CQ1 E\n"
 
 
 class SourceError(Exception):
-    """Le serveur local n'a pas fourni de réponse exploitable."""
+    """The local server did not provide a usable response."""
 
 
 class Codex:
@@ -178,7 +178,7 @@ def describe_usage(used):
 
 
 def flipper_ports(tty_root=Path("/sys/class/tty")):
-    """Détecte les interfaces série USB du Flipper sur Linux et macOS."""
+    """Detect Flipper USB serial interfaces on macOS."""
     if sys.platform == "darwin":
         try:
             from serial.tools import list_ports
@@ -453,9 +453,9 @@ def relay_lock():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--demo", action="store_true", help="Utilise des valeurs fictives.")
+    modes.add_argument("--demo", action="store_true", help="Use sample values.")
     modes.add_argument("--check", action="store_true", help="Check quotas without a Flipper.")
-    parser.add_argument("--port", help="Port de données USB, par exemple /dev/ttyACM1.")
+    parser.add_argument("--port", help="USB data port for diagnostics.")
     parser.add_argument("--share-task-titles", action="store_true", help="Share saved chat names with the Flipper.")
     arguments = parser.parse_args()
 

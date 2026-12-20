@@ -257,7 +257,7 @@ class IntegrationTests(unittest.TestCase):
                             os.write(master, relais.READY)
                         elif target_message is None or message == target_message:
                             return message
-                self.fail("Le relais n'a envoyé aucune trame exploitable.")
+                self.fail("The relay did not send a valid frame.")
             finally:
                 process.terminate()
                 process.communicate(timeout=3)
