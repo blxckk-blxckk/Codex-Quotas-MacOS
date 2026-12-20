@@ -1,0 +1,11 @@
+App(
+    appid="codex_quotas_ble",
+    name="Codex Quotas BLE",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="codex_quotas_app",
+    stack_size=4096,
+    fap_category="Tools",
+    fap_version="0.2",
+    fap_author="MrOlim7 and contributors",
+    fap_description="Work and Codex usage over Bluetooth LE or USB",
+)
