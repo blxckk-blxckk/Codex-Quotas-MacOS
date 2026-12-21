@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Passerelle USB Linux pour l'application Flipper Codex Quotas."""
+"""USB relay for the Flipper Codex Quotas application."""
 
 import argparse
 from collections import deque
@@ -223,7 +223,7 @@ def flipper_ports(tty_root=Path("/sys/class/tty")):
             number = int((interface / "bInterfaceNumber").read_text(), 16)
             ports[f"/dev/{tty.name}"] = number
         except (OSError, ValueError):
-            # Un périphérique peut disparaître pendant l'énumération.
+            # A device can disappear while ports are being enumerated.
             continue
     return ports
 

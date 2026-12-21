@@ -1,5 +1,7 @@
 # Codex Quotas for Flipper Zero
 
+**[Download the latest release](https://github.com/blxckk-blxckk/Codex-Quotas-MacOS/releases/latest)** for the Mac companion and firmware-specific Flipper apps.
+
 This project is a modified fork of [MrOlim7’s Codex Quotas](https://github.com/MrOlim7/codex-quotas-flipper). Use this fork’s downloads with its USB and Bluetooth Mac companions.
 
 See how much of your five-hour and weekly Codex quota is left, when each window resets, and which local Codex tasks are running. The Mac companion reads quotas through your signed-in Codex CLI and sends display data directly to your Flipper Zero over USB or Bluetooth.

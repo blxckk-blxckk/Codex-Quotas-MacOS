@@ -13,9 +13,9 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from ble_companion import Delivery, Replies, discover, remember, remembered, resolve_device, send_bytes
-from relais import exclusive_lock
+from relay import exclusive_lock
 from task_monitor import Completion, TaskMonitor
-from test_relais import QuotaParser, QuotaSnapshot
+from test_relay import QuotaParser, QuotaSnapshot
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -96,7 +96,7 @@ class CompanionTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "companion.lock"
             script = (
-                "from pathlib import Path; import time; from relais import exclusive_lock; "
+                "from pathlib import Path; import time; from relay import exclusive_lock; "
                 f"lock=exclusive_lock(Path({str(path)!r})); "
                 "print('locked', flush=True); time.sleep(60)"
             )

@@ -16,7 +16,7 @@ from threading import Thread
 import time
 from uuid import UUID
 
-from relais import ERROR_FRAME, PROBE, READY, TaskFrames, Updates, exclusive_lock, format_frame, relay_lock
+from relay import ERROR_FRAME, PROBE, READY, TaskFrames, Updates, exclusive_lock, format_frame, relay_lock
 from task_monitor import TaskMonitor, clean_title
 
 RX = "19ed82ae-ed21-4c9d-4145-228e62fe0000"

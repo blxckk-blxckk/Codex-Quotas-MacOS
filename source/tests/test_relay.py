@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 PACKAGE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PACKAGE))
-import relais  # noqa: E402
+import relay  # noqa: E402
 
 
 def window(minutes, used, reset):
@@ -28,7 +28,7 @@ class QuotaTests(unittest.TestCase):
     def test_task_updates_keep_heartbeat_and_send_changes_without_waiting(self):
         from task_monitor import Task
 
-        sender = relais.TaskFrames()
+        sender = relay.TaskFrames()
         tasks = [Task("a", "First", 10), Task("b", "Second", 8), Task("c", "Hidden", 6)]
         self.assertEqual(sender.frames((100, tasks), 100)[0], b"CQ1 T 2 1\n")
         tasks[2] = Task("d", "Another hidden task", 1)
@@ -40,9 +40,9 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(sender.frames((125, []), 125)[0], b"CQ1 T 0 0\n")
 
     def test_describe_usage_includes_remaining_and_used(self):
-        self.assertEqual(relais.describe_usage(27), "73% remaining · 27% used")
-        self.assertEqual(relais.describe_usage(104), "0% remaining · 104% used")
-        self.assertEqual(relais.describe_usage(-1), "quota unavailable")
+        self.assertEqual(relay.describe_usage(27), "73% remaining · 27% used")
+        self.assertEqual(relay.describe_usage(104), "0% remaining · 104% used")
+        self.assertEqual(relay.describe_usage(-1), "quota unavailable")
 
     def test_flipper_usb_interfaces_detected_from_linux_descriptors(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -61,15 +61,15 @@ class QuotaTests(unittest.TestCase):
                 (tty_root / port).mkdir(parents=True)
                 (tty_root / port / "device").symlink_to(interface)
             (tty_root / "ttyACM0").mkdir()
-            with patch.object(relais.sys, "platform", "linux"):
-                self.assertEqual(relais.flipper_ports(tty_root), {"/dev/ttyACM4": 0, "/dev/ttyACM9": 2})
+            with patch.object(relay.sys, "platform", "linux"):
+                self.assertEqual(relay.flipper_ports(tty_root), {"/dev/ttyACM4": 0, "/dev/ttyACM9": 2})
             (device / "manufacturer").unlink()
             (device / "serial").write_text("flip_test\n")
-            with patch.object(relais.sys, "platform", "linux"):
-                self.assertEqual(relais.flipper_ports(tty_root)["/dev/ttyACM9"], 2)
+            with patch.object(relay.sys, "platform", "linux"):
+                self.assertEqual(relay.flipper_ports(tty_root)["/dev/ttyACM9"], 2)
             (device / "serial").write_text("other_device\n")
-            with patch.object(relais.sys, "platform", "linux"):
-                self.assertEqual(relais.flipper_ports(tty_root), {})
+            with patch.object(relay.sys, "platform", "linux"):
+                self.assertEqual(relay.flipper_ports(tty_root), {})
 
     def test_windows_mapped_by_duration(self):
         result = {
@@ -80,22 +80,22 @@ class QuotaTests(unittest.TestCase):
                 "other": {"primary": window(300, 5, None)},
             },
         }
-        self.assertEqual(relais.extract_windows(result, 4100.5), ((0, 101), (53, 321)))
+        self.assertEqual(relay.extract_windows(result, 4100.5), ((0, 101), (53, 321)))
 
     def test_legacy_bucket_and_expired_reset(self):
         result = {"rateLimits": {"primary": window(300, 100, 230)}}
-        self.assertEqual(relais.extract_windows(result, 300), ((100, 0), (-1, -1)))
+        self.assertEqual(relay.extract_windows(result, 300), ((100, 0), (-1, -1)))
 
     def test_missing_and_invalid_values_have_no_estimate(self):
         result = {"rateLimits": {"primary": window([], 55, 230),
                                  "secondary": window(10_080, True, 123)}}
-        self.assertEqual(relais.extract_windows(result, 0), ((-1, -1), (-1, -1)))
+        self.assertEqual(relay.extract_windows(result, 0), ((-1, -1), (-1, -1)))
         result = {"rateLimits": {"primary": window(300, 12, None),
                                  "secondary": window(10_080, 21, 1_800_000)}}
-        self.assertEqual(relais.extract_windows(result, 0), ((12, -1), (21, -1)))
-        self.assertEqual(relais.extract_windows({}, 0), ((-1, -1), (-1, -1)))
-        with self.assertRaises(relais.SourceError):
-            relais.extract_windows([], 0)
+        self.assertEqual(relay.extract_windows(result, 0), ((12, -1), (21, -1)))
+        self.assertEqual(relay.extract_windows({}, 0), ((-1, -1), (-1, -1)))
+        with self.assertRaises(relay.SourceError):
+            relay.extract_windows([], 0)
 
 
 class QuotaWindow(ctypes.Structure):
@@ -244,7 +244,7 @@ class IntegrationTests(unittest.TestCase):
         if error:
             env["FAKE_QUOTA_ERROR"] = "1"
         with subprocess.Popen(
-            [sys.executable, str(PACKAGE / "relais.py"), "--port", os.ttyname(slave), *args],
+            [sys.executable, str(PACKAGE / "relay.py"), "--port", os.ttyname(slave), *args],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         ) as process:
             try:
@@ -254,7 +254,7 @@ class IntegrationTests(unittest.TestCase):
                         continue
                     for message in self.parse(os.read(master, 512)):
                         if message == 4:
-                            os.write(master, relais.READY)
+                            os.write(master, relay.READY)
                         elif target_message is None or message == target_message:
                             return message
                 self.fail("The relay did not send a valid frame.")
