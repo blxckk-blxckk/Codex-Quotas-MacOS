@@ -62,9 +62,22 @@ Generic **Codex task** labels are the default. Opt in at launch to share saved c
 
 ## Troubleshooting
 
+### macOS says it can’t verify the launcher
+
+The RC4 ZIP uses unsigned Finder launchers. Verify the full ZIP against [SHA256SUMS.txt][checksums] before opening it. If macOS shows a verification warning for a launcher, dismiss it, then open **System Settings → Privacy & Security → Security** and choose **Open Anyway** for that file if offered. macOS may ask you to authenticate. [Apple’s instructions](https://support.apple.com/en-us/102445)
+
+You can also run the verified scripts explicitly from Terminal. From the extracted folder, run setup, then run the launcher for the connection you chose:
+
+```sh
+/bin/bash "./Set Up Codex Quotas.command"
+/bin/bash "./Start Codex Quotas Bluetooth.command"
+```
+
+For USB, use `/bin/bash "./Start Codex Quotas USB.command"` for the second command. To open Terminal in the extracted folder, type `cd ` in Terminal, drag the folder from Finder into Terminal, then press Return. Bluetooth access is a separate macOS permission. Approve it for Terminal or Python if macOS asks.
+
 | What you see | What to try |
 | --- | --- |
-| Missing files or a setup error | Extract the complete ZIP again. Keep the launchers in the extracted folder. If macOS blocks a launcher, verify the download and look for **Open Anyway** in **System Settings → Privacy & Security**. |
+| Missing files or a setup error | Extract the complete ZIP again. Keep the launchers in the extracted folder. |
 | Flipper missing over USB | Quit qFlipper and other companions. Open the Flipper app and reconnect a USB data cable. |
 | Bluetooth scan or pairing fails | Open the Flipper app in Bluetooth mode. Allow Bluetooth for Terminal or Python under **Privacy & Security**, then click **Scan**. If an old bond is listed in macOS Bluetooth settings, forget it and pair again. |
 | Quotas unavailable or stale | Check your internet connection and reopen setup to check Codex sign-in. |

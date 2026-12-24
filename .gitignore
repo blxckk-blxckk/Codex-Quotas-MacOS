@@ -33,4 +33,5 @@ Firmware/
 *.fap
 *.elf
 *.zip
+*.pkg
 SHA256SUMS.txt

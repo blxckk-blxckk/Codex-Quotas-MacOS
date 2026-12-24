@@ -27,6 +27,20 @@ clang -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recove
 /tmp/codex-quotas-protocol-tests
 ```
 
+## Signed macOS installer
+
+Build the installer from the verified release ZIP. It places the same launchers, source and firmware downloads in **Applications → Codex Quotas**. Run setup as your normal user after installation.
+
+Public distribution requires a [Developer ID Installer certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) with its private key in Keychain and a [notarytool Keychain profile](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). The script signs, submits and staples the installer, then checks macOS acceptance.
+
+```sh
+MACOS_INSTALLER_IDENTITY='Developer ID Installer: Your Team (TEAMID)' \
+MACOS_NOTARY_PROFILE='codex-quotas-notary' \
+  ./scripts/build-macos-installer.sh Codex-Quotas-macOS-v1.6.0-rc.4.zip 1.6.0.4 Codex-Quotas-macOS-v1.6.0-rc.4.pkg
+```
+
+Use `--unsigned` for local package inspection. Before releasing a signed installer, download it on a clean Mac, open it from Finder, and test setup and both launchers. Include the final stapled package in the release checksums.
+
 ## Reproduce the previews
 
 With Pillow and a C compiler installed, check out the U8g2 version linked in the [third-party notices](../third-party/README.md), then pass its `csrc` folder to the renderer.
