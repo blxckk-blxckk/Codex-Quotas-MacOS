@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a problem with the Mac companion or Flipper app.
+body:
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Flipper firmware family and version
+      placeholder: Official 1.5.1
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Connection type
+      options:
+        - USB
+        - Bluetooth
+        - Both
+        - Setup only
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Codex Quotas release version
+      placeholder: v1.6.0-rc.4
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include what you expected and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: errors
+    attributes:
+      label: Relevant sanitised errors
+      description: Remove credentials, account details, chat titles, local paths, device IDs and pairing PINs.

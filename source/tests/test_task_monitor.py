@@ -107,6 +107,18 @@ class TaskMonitorTests(unittest.TestCase):
             self.monitor.sample(time.time())
             self.assertFalse(self.monitor.finished)
 
+    def test_multiple_short_turns_between_samples_are_delivered_once(self):
+        self.writers.clear()
+        for turn in ("one", "two", "three"):
+            self.emit("task_started", turn)
+            self.emit("task_complete", turn)
+        self.assertEqual(self.monitor.sample(), [])
+        self.assertEqual(len(self.monitor.finished), 3)
+        self.monitor.finished.clear()
+        self.emit("task_complete", "two")
+        self.assertEqual(self.monitor.sample(), [])
+        self.assertFalse(self.monitor.finished)
+
     def test_exited_writer_without_terminal_event_disappears_without_invented_status(self):
         self.emit("task_started", started_at=self.now - 10)
         self.assertEqual(len(self.monitor.sample(self.now)), 1)

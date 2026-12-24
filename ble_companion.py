@@ -16,15 +16,16 @@ from threading import Thread
 import time
 from uuid import UUID
 
-from relay import ERROR_FRAME, PROBE, READY, TaskFrames, Updates, exclusive_lock, format_frame, relay_lock
-from task_monitor import TaskMonitor, clean_title
+from relay import (
+    ANIMATION_INTERVAL, PROBE, READY, QuotaFrames, TaskFrames, Updates, exclusive_lock, relay_lock,
+)
+from task_monitor import COMPLETION_MAX_AGE, TaskMonitor, clean_title
 
 RX = "19ed82ae-ed21-4c9d-4145-228e62fe0000"
 TX = "19ed82ae-ed21-4c9d-4145-228e61fe0000"
 ACK = re.compile(rb"CQB A ([0-9a-f]{12})\n")
 CONFIG = Path.home() / "Library/Application Support/Codex Quotas BLE/device.json"
 CHUNK = 20
-EVENT_TTL = 25
 RETRY_DELAYS = (1, 2, 4, 8, 15)
 DEVICE_LOOKUP_TIMEOUT = 8
 
@@ -133,36 +134,40 @@ def remembered(path=CONFIG):
 
 
 class Delivery:
-    """Keep only a pending, acknowledged completion in memory across reconnects."""
+    """Keep a completion ID stable until acknowledged, including across reconnects."""
 
     def __init__(self):
         self.pending = None
-        self.next_event = 0.0
+        self.sent_at = None
+        self.quota_frames = QuotaFrames()
 
-    def event(self, updates, now):
-        if self.pending and now - self.pending[0] > EVENT_TTL:
-            self.pending = None
-        if self.pending is None and now >= self.next_event:
-            while updates.completions:
-                ended, completion = updates.completions.popleft()
-                if now - ended <= EVENT_TTL:
-                    identity = secrets.token_hex(6).encode("ascii")
-                    payload = (
-                        b"CQB C " + identity
-                        + f" {completion.status} {clean_title(completion.title)}\n".encode("ascii")
-                    )
-                    self.pending = ended, identity, payload
-                    break
-        return self.pending
+    async def step(self, client, replies, playback, now):
+        if self.sent_at is not None:
+            if replies.ack.is_set():
+                self.pending = None
+                playback.next_event = now + ANIMATION_INTERVAL
+                self.sent_at = None
+            elif now - self.sent_at >= 3:
+                raise TimeoutError("Bluetooth completion acknowledgement timed out.")
+            else:
+                return
 
-    async def send(self, client, replies, event):
-        _, identity, payload = event
+        if self.pending is None:
+            completion = playback.take(now)
+            if completion is None:
+                return
+            identity = secrets.token_hex(6).encode("ascii")
+            payload = (
+                b"CQB C " + identity
+                + f" {completion.status} {clean_title(completion.title)}\n".encode("ascii")
+            )
+            self.pending = identity, payload
+
+        identity, payload = self.pending
         replies.awaiting = identity
         replies.ack.clear()
         await send_bytes(client, payload)
-        await asyncio.wait_for(replies.ack.wait(), 3)
-        self.pending = None
-        self.next_event = time.monotonic() + 4.2
+        self.sent_at = now
 
 
 async def dashboard(client, disconnected, updates, delivery, status, connected):
@@ -183,9 +188,10 @@ async def dashboard(client, disconnected, updates, delivery, status, connected):
     else:
         raise ConnectionError("The Flipper did not answer. Select Bluetooth in Codex Quotas BLE.")
     connected()
-    last_quota = None
+    quota_frames = delivery.quota_frames
+    quota_frames.last_update = None
+    delivery.sent_at = None
     task_frames = TaskFrames()
-    quota_stale = False
     last_tick = time.time()
     while not disconnected.is_set():
         wall = time.time()
@@ -193,29 +199,18 @@ async def dashboard(client, disconnected, updates, delivery, status, connected):
             raise ConnectionError("Mac woke from sleep. Reconnecting.")
         last_tick = wall
         now = time.monotonic()
-        quota = updates.quota
-        if quota is not None and quota is not last_quota:
-            last_quota = quota
-            sampled, windows = quota
-            if windows is None or now - sampled > 45:
-                await send_bytes(client, ERROR_FRAME)
-                status("Stale · quota data unavailable")
-                quota_stale = True
-            else:
-                age = max(0, int(now - sampled))
-                latest = tuple((used, max(0, reset - age) if reset >= 0 else -1)
-                               for used, reset in windows)
-                await send_bytes(client, format_frame(latest))
-                status("Live · authenticated Bluetooth")
-                quota_stale = False
-        elif quota is not None and not quota_stale and now - quota[0] > 45:
-            status("Stale · waiting for fresh quota data")
-            quota_stale = True
+        if frame := quota_frames.frame(updates.quota, now):
+            await send_bytes(client, frame)
+            status(f"{quota_frames.status} · authenticated Bluetooth")
         frames = task_frames.frames(updates.tasks, now)
         if frames:
             await send_bytes(client, b"".join(frames))
-        if event := delivery.event(updates, now):
-            await delivery.send(client, replies, event)
+        # Admit waiting completions even while an earlier animation is playing.
+        # Check the pending acknowledgement before collecting, while we still know the link gap.
+        if updates.playback.last_contact is not None and now - updates.playback.last_contact > COMPLETION_MAX_AGE:
+            delivery.pending = None
+        updates.playback.collect(updates.completions, now)
+        await delivery.step(client, replies, updates.playback, now)
         try:
             await asyncio.wait_for(disconnected.wait(), 0.5)
         except TimeoutError:
@@ -243,12 +238,12 @@ async def connect_loop(address, name, status, remember_device=True, share_titles
                     nonlocal attempt
                     attempt = 0
                     updates.start()
-                    status("Connected · waiting for quota data")
+                    status("Authenticated Bluetooth · waiting for quota data")
                     if remember_device:
                         try:
                             remember(address)
                         except OSError:
-                            status("Connected · could not save this Flipper for next time.")
+                            status("Authenticated Bluetooth · could not save this Flipper for next time.")
 
                 try:
                     device = await resolve_device(address, name, status, use_scan_first)

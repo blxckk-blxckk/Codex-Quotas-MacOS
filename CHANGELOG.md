@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.0-rc.4
+
+- Distinguish an authenticated Bluetooth connection from live, stale, or unavailable quota data.
+- Keep fresh task completions queued through earlier animations and avoid replaying old events after long disconnects.
+- Detect short-lived tasks, clear stale task rows on reconnect, and keep quota updates independent of task tracking.
+- Report incomplete or failed Mac setup clearly and require Tk only for Bluetooth.
+- Rebuild all six firmware-specific apps and add automated companion, firmware parser, and packaging checks.
+
 ## USB 1.6 and Bluetooth 0.2 — December 2026 release candidate
 
 - Added the macOS setup flow and independent USB and Bluetooth launchers.

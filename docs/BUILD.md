@@ -4,12 +4,12 @@ The corresponding source for both FAPs is included under `source`. The Bluetooth
 
 ## Firmware
 
-Install [uFBT 0.2.6](https://pypi.org/project/ufbt/0.2.6/) in a Python virtual environment. Place the three SDKs in separate uFBT homes. Select the version-specific SDK packages supplied with [official 1.4.3 SDK](https://update.flipperzero.one/builds/firmware/1.4.3/flipper-z-f7-sdk-1.4.3.zip), [official 1.5.1 SDK](https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip), and [Momentum mntm-012](https://github.com/Next-Flip/Momentum-Firmware/releases/tag/mntm-012). Pass the SDK ZIP as `--local` or the vendor's SDK download URL as `--url`.
+Install [uFBT 0.2.6](https://pypi.org/project/ufbt/0.2.6/) in a Python virtual environment. Place the three SDKs in separate uFBT homes. Select the version-specific SDK packages supplied with [official 1.4.3 SDK](https://update.flipperzero.one/builds/firmware/1.4.3/flipper-z-f7-sdk-1.4.3.zip), [official 1.5.1 SDK](https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip), and [Momentum mntm-012](https://github.com/Next-Flip/Momentum-Firmware/releases/tag/mntm-012). Pass the SDK ZIP as `--hw-target f7 --local` or the vendor's SDK download URL as `--url`.
 
 ```sh
-UFBT_HOME="$PWD/.ufbt/official-1.4.3" ufbt update --url https://update.flipperzero.one/builds/firmware/1.4.3/flipper-z-f7-sdk-1.4.3.zip
-UFBT_HOME="$PWD/.ufbt/official-1.5.1" ufbt update --url https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip
-UFBT_HOME="$PWD/.ufbt/momentum" ufbt update --url "$MOMENTUM_SDK_URL"
+UFBT_HOME="$PWD/.ufbt/official-1.4.3" ufbt update --hw-target f7 --url https://update.flipperzero.one/builds/firmware/1.4.3/flipper-z-f7-sdk-1.4.3.zip
+UFBT_HOME="$PWD/.ufbt/official-1.5.1" ufbt update --hw-target f7 --url https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip
+UFBT_HOME="$PWD/.ufbt/momentum" ufbt update --hw-target f7 --url "$MOMENTUM_SDK_URL"
 ./scripts/build-faps.sh ./dist .ufbt/official-1.4.3 .ufbt/official-1.5.1 .ufbt/momentum
 ```
 

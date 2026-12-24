@@ -1,3 +1,9 @@
+## Version 1.6 (v1.6.0-rc.4)
+
+- Distinguish unavailable quotas and stale readings from live updates.
+- Keep fresh completion notifications queued during earlier animations.
+- Improve Mac setup and include prebuilt apps for the listed firmware versions.
+
 ## Version 1.5
 
 - Add an active-task view with honest elapsed time, completion, stopped, and failed states.

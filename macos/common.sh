@@ -13,14 +13,32 @@ ask() {
     [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
 
-find_python() {
-    local candidate
-    for candidate in /Library/Frameworks/Python.framework/Versions/*/bin/python3 "$(command -v python3 || true)"; do
-        [[ -x "$candidate" && "$candidate" != /usr/bin/python3 ]] || continue
-        if "$candidate" -c 'import sys, ensurepip, _tkinter; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
-            printf '%s\n' "$candidate"
-            return
+require_files() {
+    local file
+    for file in "$@"; do
+        if [[ ! -f "$file" || ! -r "$file" ]]; then
+            printf 'Missing required file: %s. Extract the complete release ZIP again.\n' "$file" >&2
+            return 1
         fi
+    done
+}
+
+find_python() {
+    local mode="$1" candidate directory check
+    check='import sys, ensurepip, venv; sys.exit(not ((3, 11) <= sys.version_info[:2] <= (3, 14)))'
+    if [[ "$mode" == ble ]]; then
+        check="import _tkinter, tkinter; $check"
+    fi
+    local -a directories
+    IFS=: read -r -a directories <<< "$PATH"
+    for directory in "${directories[@]}" /Library/Frameworks/Python.framework/Versions/*/bin; do
+        for candidate in "$directory"/python3 "$directory"/python3.{14,13,12,11}; do
+            [[ -x "$candidate" && "$candidate" != /usr/bin/python3 ]] || continue
+            if "$candidate" -c "$check" 2>/dev/null; then
+                printf '%s\n' "$candidate"
+                return
+            fi
+        done
     done
     return 1
 }
@@ -31,35 +49,45 @@ prepare_environment() {
     if [[ "$mode" == usb ]]; then
         requirements=requirements.txt
         imports="import serial"
+        require_files relay.py task_monitor.py "$requirements"
     else
         requirements=requirements-ble.txt
         imports="import bleak, tkinter"
-    fi
-    if ! python=$(find_python); then
-        printf '%s\n' 'Install Python 3.11 or later using the macOS installer from Python.org.'
-        if ask 'Open the official Python download page?'; then
-            open 'https://www.python.org/downloads/macos/'
-        fi
-        printf '%s\n' 'After installing Python, double-click this launcher again.'
-        return 1
+        require_files ble_companion.py relay.py task_monitor.py "$requirements"
     fi
     fingerprint=$(shasum -a 256 "$requirements")
     if [[ -x "$environment/bin/python" && -f "$environment/.requirements" ]] &&
        [[ "$(cat "$environment/.requirements")" == "$fingerprint" ]] &&
-       "$environment/bin/python" -c "$imports" >/dev/null 2>&1; then
+       "$environment/bin/python" -c "import sys; $imports; sys.exit(not ((3, 11) <= sys.version_info[:2] <= (3, 14)))" >/dev/null 2>&1; then
         return
+    fi
+    if ! python=$(find_python "$mode"); then
+        printf '%s\n' 'No supported Python (3.11 through 3.14) with venv and pip was found.' >&2
+        if [[ "$mode" == ble ]]; then
+            printf '%s\n' 'Bluetooth also needs Tk. The Python.org macOS installer includes it.' >&2
+        fi
+        if ask 'Open the official Python download page?'; then
+            open 'https://www.python.org/downloads/macos/'
+        fi
+        printf '%s\n' 'Install a supported Python from Python.org, then reopen this launcher.' >&2
+        return 1
     fi
     ask "Install or refresh the private Python environment for $mode from PyPI?" || return 1
     umask 077
     mkdir -p "$support"
+    rm -f -- "$environment/.requirements"
     "$python" -m venv "$environment" || {
         printf '%s\n' 'Python setup failed. Reinstall Python from Python.org, then rerun setup.'
         return 1
     }
-    "$environment/bin/python" -m pip --isolated install --disable-pip-version-check --only-binary=:all: -r "$requirements" || {
+    "$environment/bin/python" -m pip --isolated install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r "$requirements" || {
         printf '%s\n' 'Dependency installation failed. Check your internet connection and rerun setup.'
         return 1
     }
+    if ! "$environment/bin/python" -c "$imports"; then
+        printf '%s\n' 'Installed dependencies could not be loaded. Check Python and rerun setup.' >&2
+        return 1
+    fi
     printf '%s\n' "$fingerprint" > "$environment/.requirements"
 }
 

@@ -19,12 +19,12 @@ The launcher installs Python dependencies from PyPI after consent. The project d
 
 ## Artwork
 
-The four source PNGs come from the [Lopaka repository at ccd7e92](https://github.com/sbrin/lopaka/tree/ccd7e9217420ad3651f4d93fcd3de9d26eb1fd80/img). The corresponding bitmap and animation sources are in `source/flipper/*_animation.h`. The README GIFs are renders of those animation sources.
+The completion animations were designed for this project in [Lopaka](https://lopaka.app/). Their source bitmaps and animation frames are in `source/flipper/*_animation.h`; the README GIFs are renders of those sources.
 
-- **Failed** uses the Gaai icon collection’s `operation_error_15x16.png`. 
-- **Stopped** uses the Gaai icon collection’s `music_pause_button_15x16.png`. 
+- **Failed** uses the Gaai icon collection’s `operation_error_15x16.png`.
+- **Stopped** uses the Gaai icon collection’s `music_pause_button_15x16.png`.
 - **Done** uses Flipper Devices’ `check_big_20x17.png` and `Pin_star_7x7.png`.
 
-Lopaka's repository includes an [Apache-2.0 licence](animation-artwork/Apache-2.0.txt) and credits [Gaai](https://github.com/Gaai) as a contributor. The licence does not identify individual files or confirm that Gaai's two bitmap contributions were submitted under Apache-2.0. No separate licence or permission statement for those bitmaps was found. Their redistribution terms therefore remain unverified; attribution is preserved here, but attribution alone does not grant permission.
+The two underlying icons are from Gaai's icon collection in the [Lopaka repository at ccd7e92](https://github.com/sbrin/lopaka/tree/ccd7e9217420ad3651f4d93fcd3de9d26eb1fd80/img/gaai). Gaai publicly described designing and offering the icon collection for inclusion in Lopaka, and the project maintainer invited the files; the [Lopaka README credits Gaai](https://github.com/sbrin/lopaka/blob/ccd7e9217420ad3651f4d93fcd3de9d26eb1fd80/README.md#credits). Both PNGs were added to `img/gaai` in the maintainer's `update gaai icons pack` commit ([4efc58e](https://github.com/sbrin/lopaka/commit/4efc58e8ec706da995ca9808a9818eae1160fc4a)). Lopaka's [Apache-2.0 licence at that revision](https://github.com/sbrin/lopaka/blob/ccd7e9217420ad3651f4d93fcd3de9d26eb1fd80/LICENSE) defines contributions submitted by their copyright owner for inclusion and grants rights to reproduce and distribute the work. No file-specific exclusion is present in the repository. This evidence supports treating the two Gaai icons as covered by Lopaka's Apache-2.0 terms; the earlier notice overstated the uncertainty by requiring a separate per-file licence statement.
 
 The two Done bitmap files match the original bytes in the [GPL-3.0 Flipper Zero firmware](https://github.com/flipperdevices/flipperzero-firmware). The upstream source paths are [assets/icons/NFC/check_big_20x17.png](https://github.com/flipperdevices/flipperzero-firmware/blob/dev/assets/icons/NFC/check_big_20x17.png) and [assets/icons/PIN/Pin_star_7x7.png](https://github.com/flipperdevices/flipperzero-firmware/blob/dev/assets/icons/PIN/Pin_star_7x7.png). The firmware source licence is supplied at the [repository root](../LICENSE).

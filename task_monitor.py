@@ -17,6 +17,7 @@ import unicodedata
 VISIBLE_TASKS = 2
 MAX_TITLE = 48
 MAX_ELAPSED_SECONDS = 31_536_000
+COMPLETION_MAX_AGE = 25
 READ_BLOCK = 64 * 1024
 
 
@@ -43,7 +44,6 @@ class Rollout:
     title: str = "Codex task"
     next_title_check: float = 0
     internal: bool = False
-    finished_turn_id: str | None = None
 
 
 def clean_title(value):
@@ -83,9 +83,9 @@ def is_rollout(path):
     return path.name.startswith("rollout-") and path.suffix == ".jsonl"
 
 
-def lifecycle_start(stream):
-    """Find the last lifecycle event without reading the entire existing rollout."""
-    end = stream.seek(0, os.SEEK_END)
+def lifecycle_start(stream, since):
+    """Find a baseline just before the recent lifecycle events."""
+    file_end = end = stream.seek(0, os.SEEK_END)
     prefix = b""
     while end > 0:
         start = max(0, end - READ_BLOCK)
@@ -95,12 +95,16 @@ def lifecycle_start(stream):
         prefix = lines[0]
         for line in reversed(lines[1:]):
             offset -= len(line) + 1
+            if offset + 1 + len(line) >= file_end:
+                continue
             if b'"task_started"' in line or b'"task_complete"' in line or b'"turn_aborted"' in line:
-                kind, payload, _ = event(line)
+                kind, payload, recorded = event(line)
                 if kind == "event_msg" and payload.get("type") in (
                     "task_started", "task_complete", "turn_aborted"
                 ):
-                    return offset + 1
+                    when = timestamp(recorded) or timestamp(payload.get("started_at"))
+                    if when is not None and when < since:
+                        return offset + 1
         end = start
     return 0
 
@@ -137,10 +141,12 @@ class TaskMonitor:
         self.sessions = self.home / "sessions"
         self.rollouts = {}
         self.started = time.time()
+        self.sampled_at = time.monotonic()
         # Remember files that finished recently, so a closed writer is read once.
         self.recent = {}
         self.writers = set()
         self.finished = deque(maxlen=32)
+        self.finished_ids = deque(maxlen=128)
 
     def title(self, thread_id):
         if not self.share_titles:
@@ -177,7 +183,7 @@ class TaskMonitor:
                     yield path
         self.recent = {path: stamp for path, stamp in self.recent.items() if stamp / 1e9 >= now - 30}
 
-    def read_rollout(self, path, thread_id):
+    def read_rollout(self, path, thread_id, now):
         with path.open("rb") as stream:
             info = os.fstat(stream.fileno())
             identity = (info.st_dev, info.st_ino)
@@ -187,12 +193,13 @@ class TaskMonitor:
                 if kind != "session_meta":
                     return None
                 state = Rollout(
-                    identity, offset=lifecycle_start(stream),
+                    identity, offset=lifecycle_start(stream, max(self.started, now - COMPLETION_MAX_AGE)),
                     internal=isinstance(meta.get("source"), dict) and "subagent" in meta["source"],
                 )
                 self.rollouts[path] = state
             if state.internal:
                 return state
+            observed_turn = state.turn_id
             stream.seek(state.offset)
             while stream.tell() < info.st_size:
                 line = stream.readline(info.st_size - stream.tell())
@@ -217,26 +224,28 @@ class TaskMonitor:
                     if state.turn_id is not None and state.turn_id != turn_id:
                         continue
                     ended_at = timestamp(recorded_at) or timestamp(payload.get("completed_at"))
-                    if state.finished_turn_id != turn_id and (
-                        state.turn_id == turn_id or (ended_at is not None and ended_at >= self.started)
-                    ):
+                    key = (thread_id, turn_id)
+                    recent = ended_at is not None and max(self.started, now - COMPLETION_MAX_AGE) <= ended_at
+                    if key not in self.finished_ids and (recent or (ended_at is None and observed_turn == turn_id)):
                         title = self.title(thread_id)
                         code = "S" if action == "turn_aborted" else ("F" if payload.get("error") else "D")
-                        self.finished.append((time.monotonic(), Completion(code, title)))
-                    state.finished_turn_id = turn_id
+                        age = max(0, time.time() - ended_at) if ended_at is not None else 0
+                        self.finished.append((time.monotonic() - age, Completion(code, title)))
+                        self.finished_ids.append(key)
                     state.turn_id = None
                     state.started_at = None
             return state
 
     def sample(self, now=None):
-        now = time.time() if now is None else now
         writers = open_rollouts(self.sessions)
+        now = time.time() if now is None else now
+        self.sampled_at = time.monotonic()
         paths = writers | self.writers | set(self.recent_rollouts(now))
-        active = []
+        active = {}
         for path in paths:
             thread_id = path.stem[-36:]
             try:
-                state = self.read_rollout(path, thread_id)
+                state = self.read_rollout(path, thread_id, now)
             except FileNotFoundError:
                 state = None
             if path in writers and state is not None and state.turn_id is not None and not state.internal:
@@ -246,11 +255,13 @@ class TaskMonitor:
                 elapsed = -1
                 if state.started_at is not None and 0 <= now - state.started_at <= MAX_ELAPSED_SECONDS:
                     elapsed = int(now - state.started_at)
-                active.append((state.started_at or 0, Task(thread_id, state.title, elapsed)))
+                start = state.started_at or 0
+                if thread_id not in active or start > active[thread_id][0]:
+                    active[thread_id] = start, Task(thread_id, state.title, elapsed)
         self.writers = writers
         self.rollouts = {path: state for path, state in self.rollouts.items()
                          if path in writers or path in self.recent}
-        return [task for _, task in sorted(active, key=lambda item: (-item[0], item[1].thread_id))]
+        return [task for _, task in sorted(active.values(), key=lambda item: (-item[0], item[1].thread_id))]
 
 
 def format_task_frames(tasks, age=0):

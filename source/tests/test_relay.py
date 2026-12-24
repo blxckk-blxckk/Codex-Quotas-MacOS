@@ -1,3 +1,4 @@
+from collections import deque
 import ctypes
 from contextlib import closing
 from datetime import datetime
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -38,6 +40,58 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(sender.frames((107, []), 123)[0], b"CQ1 T -1 0\n")
         self.assertFalse(sender.frames((124, None), 124))
         self.assertEqual(sender.frames((125, []), 125)[0], b"CQ1 T 0 0\n")
+
+    def test_usb_session_delivers_burst_while_polling_quota(self):
+        from task_monitor import Completion
+
+        now = 100
+        writes = []
+        updates = SimpleNamespace(
+            quota=(now, ((5, 100), (-1, -1))),
+            tasks=None,
+            completions=deque((now, Completion("D", f"Task {index}")) for index in range(10)),
+            playback=relay.CompletionPlayback(),
+        )
+
+        class Link:
+            def write(self, frame):
+                writes.append((now, frame))
+
+            def read(self, _):
+                nonlocal now
+                now += 1
+                if now == 118:
+                    updates.quota = (now, ((6, 100), (-1, -1)))
+                if now == 150:
+                    raise EOFError
+
+        with patch("relay.time.monotonic", side_effect=lambda: now), self.assertRaises(EOFError):
+            relay.session(Link(), updates, False)
+        events = [(sent, frame) for sent, frame in writes if frame.startswith(b"CQ1 C ")]
+        self.assertEqual([frame for _, frame in events],
+                         [f"CQ1 C D Task {index}\n".encode() for index in range(10)])
+        self.assertGreater(events[-1][0] - events[0][0], 25)
+        self.assertIn((118, b"CQ1 R 6 100 -1 -1\n"), writes)
+
+    def test_reconnect_discards_old_events_and_sends_current_task_snapshot(self):
+        from task_monitor import Completion, Task
+
+        playback = relay.CompletionPlayback()
+        playback.collect(deque([(100, Completion("D", "Old"))]), 100)
+        current = Completion("S", "Recent")
+        playback.collect(deque([(102, Completion("D", "Offline")), (140, current)]), 141)
+        self.assertEqual(playback.take(141), current)
+        self.assertIsNone(playback.take(146))
+        self.assertEqual(relay.TaskFrames().frames((100, [Task("a", "Old title", 5)]), 141),
+                         (b"CQ1 T -1 0\n",))
+
+    def test_quota_expires_without_a_new_sample(self):
+        frames = relay.QuotaFrames()
+        update = (100, ((20, 30), (-1, -1)))
+        self.assertEqual(frames.frame(update, 102), b"CQ1 R 20 28 -1 -1\n")
+        self.assertIsNone(frames.frame(update, 144))
+        self.assertEqual(frames.frame(update, 146), relay.ERROR_FRAME)
+        self.assertEqual(frames.status, "Stale")
 
     def test_describe_usage_includes_remaining_and_used(self):
         self.assertEqual(relay.describe_usage(27), "73% remaining · 27% used")

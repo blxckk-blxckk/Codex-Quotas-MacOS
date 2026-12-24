@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from ble_companion import Delivery, Replies, discover, remember, remembered, resolve_device, send_bytes
-from relay import exclusive_lock
+from ble_companion import Delivery, Replies, dashboard, discover, remember, remembered, resolve_device, send_bytes
+from relay import CompletionPlayback, exclusive_lock
 from task_monitor import Completion, TaskMonitor
 from test_relay import QuotaParser, QuotaSnapshot
 
@@ -96,7 +96,7 @@ class CompanionTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "companion.lock"
             script = (
-                "from pathlib import Path; import time; from relay import exclusive_lock; "
+                "from pathlib import Path; import time; from relay import CompletionPlayback, exclusive_lock; "
                 f"lock=exclusive_lock(Path({str(path)!r})); "
                 "print('locked', flush=True); time.sleep(60)"
             )
@@ -146,19 +146,85 @@ class CompanionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_retry_keeps_identity_until_ack_then_consumes_event(self):
         delivery = Delivery()
-        updates = SimpleNamespace(completions=deque([(10, Completion("D", "An alias"))]))
-        event = delivery.event(updates, 10)
-        self.assertEqual(delivery.event(updates, 12), event)
+        playback = CompletionPlayback()
+        playback.collect(deque([(10, Completion("D", "An alias"))]), 10)
         replies = Replies()
+        writes = bytearray()
 
         class Client:
             async def write_gatt_char(self, _, data, response):
-                if data.endswith(b"\n"):
-                    replies.receive(None, b"CQB A " + event[1] + b"\n")
+                writes.extend(data)
 
-        await delivery.send(Client(), replies, event)
-        self.assertIsNone(delivery.event(updates, delivery.next_event + 1))
-        self.assertFalse(updates.completions)
+        await delivery.step(Client(), replies, playback, 10)
+        original = writes.splitlines()[0]
+        with self.assertRaises(TimeoutError):
+            await delivery.step(Client(), replies, playback, 13)
+        delivery.sent_at = None  # New connection with a fresh reply parser.
+        replies = Replies()
+        await delivery.step(Client(), replies, playback, 14)
+        self.assertEqual(writes.splitlines(), [original, original])
+        replies.receive(None, b"CQB A " + original.split()[2] + b"\n")
+        await delivery.step(Client(), replies, playback, 15)
+        self.assertIsNone(delivery.pending)
+        self.assertFalse(playback.ready)
+
+    async def test_dashboard_delivers_burst_and_reports_quota_state_independently(self):
+        now = 100
+        writes = []
+        statuses = []
+        updates = SimpleNamespace(
+            quota=(now, ((-1, -1), (-1, -1))),
+            tasks=(now, None),
+            completions=deque((now, Completion("D", f"Task {index}")) for index in range(10)),
+            playback=CompletionPlayback(),
+        )
+
+        class Disconnect:
+            def is_set(self):
+                return now >= 160
+
+            async def wait(self):
+                nonlocal now
+                now += 1
+                if now == 102:
+                    updates.quota = (now, ((5, 100), (-1, -1)))
+                if now == 104:
+                    updates.quota = (now, None)
+
+        class Client:
+            read_gatt_char = AsyncMock()
+
+            async def start_notify(self, _, callback):
+                self.reply = callback
+                self.buffer = bytearray()
+
+            async def write_gatt_char(self, _, data, response):
+                self.buffer.extend(data)
+                if not data.endswith(b"\n"):
+                    return
+                for frame in self.buffer.splitlines():
+                    writes.append((now, bytes(frame)))
+                    if frame == b"CQ1?":
+                        self.reply(None, b"CQ1 READY\n")
+                    elif frame.startswith(b"CQB C"):
+                        self.reply(None, b"CQB A " + frame.split()[2] + b"\n")
+                self.buffer.clear()
+
+        clock = SimpleNamespace(monotonic=lambda: now, time=lambda: now)
+        with patch("ble_companion.time", clock):
+            await dashboard(Client(), Disconnect(), updates, Delivery(), statuses.append, lambda: None)
+        self.assertEqual(statuses[1:], [
+            "Quotas unavailable · authenticated Bluetooth",
+            "Live · authenticated Bluetooth",
+            "Stale · authenticated Bluetooth",
+        ])
+        events = [(sent, frame) for sent, frame in writes if frame.startswith(b"CQB C ")]
+        self.assertEqual([frame.split(b" ", 4)[-1] for _, frame in events],
+                         [f"Task {index}".encode() for index in range(10)])
+        self.assertGreater(events[-1][0] - events[0][0], 25)
+        self.assertIn((102, b"CQ1 R 5 100 -1 -1"), writes)
+        self.assertIn((104, b"CQ1 E"), writes)
+        self.assertIn((100, b"CQ1 T -1 0"), writes)
 
     def test_device_preferences_contain_only_device_selection(self):
         with tempfile.TemporaryDirectory() as folder:

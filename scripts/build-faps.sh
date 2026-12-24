@@ -14,7 +14,10 @@ cd "$(dirname "$0")/.."
 
 build() {
     local sdk="$1" name="$2" version="$3" flavour="$4" directory="$5" app="$6"
-    if ! grep -Eq '"version"[[:space:]]*:[[:space:]]*"'"$version"'"' "$sdk/current/ufbt_state.json"; then
+    # uFBT records direct URL deployments as "unknown". The vendor package
+    # itself supplies the versioned f7 update directory.
+    if [[ ! -d "$sdk/current/f7-update-$version" ]] ||
+       ! grep -Eq '"hw_target"[[:space:]]*:[[:space:]]*"f7"' "$sdk/current/ufbt_state.json"; then
         echo "Expected the $name $version SDK in the supplied uFBT home." >&2
         exit 1
     fi

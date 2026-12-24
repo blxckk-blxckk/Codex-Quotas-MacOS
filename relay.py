@@ -19,6 +19,7 @@ import tempfile
 import time
 
 from task_monitor import (
+    COMPLETION_MAX_AGE,
     VISIBLE_TASKS,
     TaskMonitor,
     format_completion_frame,
@@ -29,6 +30,8 @@ from task_monitor import (
 POLL_SECONDS = 15
 TASK_POLL_SECONDS = 2
 TASK_HEARTBEAT = 6
+QUOTA_TTL = 45
+ANIMATION_INTERVAL = 4.2
 MAX_RESET_SECONDS = 864_000
 WINDOWS = (300, 10_080)
 PROBE = b"CQ1?\n"
@@ -58,7 +61,7 @@ class Codex:
         self.reader.start()
         try:
             self.request("initialize", {
-                "clientInfo": {"name": "flipper_codex_quotas", "version": "1.0"},
+                "clientInfo": {"name": "flipper_codex_quotas", "version": "1.6.0-rc.4"},
             })
             self._send({"method": "initialized", "params": {}})
         except BaseException:
@@ -245,6 +248,7 @@ class Updates:
         self.quota = None
         self.tasks = None
         self.completions = deque(maxlen=16)
+        self.playback = CompletionPlayback()
         self.stop = Event()
         self.workers = [Thread(target=self.poll_quota, args=(executable, demo), daemon=True)]
         if not demo:
@@ -282,7 +286,7 @@ class Updates:
                             source = Codex(executable)
                         windows = read_windows(source)
                     five_hours, weekly = (describe_usage(used) for used, _ in windows)
-                    message = f"5 h [{five_hours}] | 7 jours [{weekly}]"
+                    message = f"5 h [{five_hours}] | 7 days [{weekly}]"
                 except (SourceError, OSError) as error:
                     windows = None
                     message = f"Codex · {error}"
@@ -304,7 +308,7 @@ class Updates:
         while not self.stop.is_set():
             try:
                 tasks = monitor.sample()
-                self.tasks = (time.monotonic(), tasks)
+                self.tasks = (monitor.sampled_at, tasks)
                 self.completions.extend(monitor.finished)
                 monitor.finished.clear()
                 if last_error is not None:
@@ -328,13 +332,13 @@ class TaskFrames:
     def frames(self, update, now):
         if update is None:
             return ()
-        sampled, tasks = update
-        if tasks is None or now - sampled > 15:
+        if update[1] is None or now - update[0] > 15:
             if self.signature is None:
                 return ()
             self.signature = None
             return (format_task_error_frame(),)
 
+        sampled, tasks = update
         visible = tasks[:VISIBLE_TASKS]
         signature = (
             min(len(tasks), VISIBLE_TASKS + 99),
@@ -347,34 +351,73 @@ class TaskFrames:
         return format_task_frames(tasks, max(0, int(now - sampled)))
 
 
+class QuotaFrames:
+    """Deliver fresh readings and report transport state independently of tasks."""
+
+    def __init__(self):
+        self.last_update = None
+        self.status = None
+        self.has_reading = False
+
+    def frame(self, update, now, demo=False):
+        if update is None:
+            return None
+        sampled, windows = update
+        valid = windows is not None and any(used >= 0 for used, _ in windows)
+        fresh = valid and now - sampled <= QUOTA_TTL
+        status = "Live" if fresh else ("Stale" if self.has_reading else "Quotas unavailable")
+        if update is self.last_update and status == self.status:
+            return None
+        self.last_update = update
+        self.status = status
+        if not fresh:
+            return ERROR_FRAME
+        self.has_reading = True
+        age = max(0, int(now - sampled))
+        return format_frame(tuple(
+            (used, max(0, reset - age) if reset >= 0 else -1)
+            for used, reset in windows
+        ), demo)
+
+
+class CompletionPlayback:
+    """Admit fresh events while connected, then pace them independently of age."""
+
+    def __init__(self):
+        self.ready = deque(maxlen=16)
+        self.last_contact = None
+        self.next_event = 0.0
+
+    def collect(self, incoming, now):
+        if self.last_contact is not None and now - self.last_contact > COMPLETION_MAX_AGE:
+            self.ready.clear()
+        self.last_contact = now
+        # The polling thread only appends. popleft remains safe if it appends concurrently.
+        while incoming:
+            ended, completion = incoming.popleft()
+            if now - ended <= COMPLETION_MAX_AGE:
+                self.ready.append(completion)
+
+    def take(self, now):
+        if self.ready and now >= self.next_event:
+            self.next_event = now + ANIMATION_INTERVAL
+            return self.ready.popleft()
+        return None
+
+
 def session(link, updates, demo):
-    last_quota = None
+    quota_frames = QuotaFrames()
     task_frames = TaskFrames()
-    next_completion = 0
     while True:
         now = time.monotonic()
-        quota = updates.quota
-        if quota is not None and quota is not last_quota:
-            last_quota = quota
-            sampled, windows = quota
-            if windows is None or now - sampled > 45:
-                link.write(ERROR_FRAME)
-                task_frames = TaskFrames()
-            else:
-                age = max(0, int(now - sampled))
-                link.write(format_frame(tuple(
-                    (used, max(0, reset - age) if reset >= 0 else -1)
-                    for used, reset in windows
-                ), demo))
+        if frame := quota_frames.frame(updates.quota, now, demo):
+            link.write(frame)
         for frame in task_frames.frames(updates.tasks, now):
             link.write(frame)
-        if now >= next_completion:
-            while updates.completions:
-                ended, completion = updates.completions.popleft()
-                if now - ended <= 25:
-                    link.write(format_completion_frame(completion))
-                    next_completion = now + 4.2
-                    break
+        updates.playback.collect(updates.completions, now)
+        if completion := updates.playback.take(now):
+            # USB has no acknowledgement. Do not replay a write with an unknown outcome.
+            link.write(format_completion_frame(completion))
         # A read with a timeout detects USB removal and bounds delivery latency.
         link.read(64)
 
@@ -462,11 +505,11 @@ def main():
     try:
         executable = None if arguments.demo else shutil.which("codex")
         if not arguments.demo and executable is None:
-            raise SourceError("Codex CLI est introuvable dans le PATH. Consulte le guide.")
+            raise SourceError("Codex CLI was not found. Run the setup launcher and sign in.")
         if arguments.check:
             source = Codex(executable)
             try:
-                for label, (used, reset) in zip(("5 h", "7 jours"), read_windows(source)):
+                for label, (used, reset) in zip(("5 h", "7 days"), read_windows(source)):
                     if used < 0:
                         print(f"{label} · quota unavailable")
                     else:

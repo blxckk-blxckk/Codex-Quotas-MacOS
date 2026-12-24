@@ -151,9 +151,8 @@ static const char* link_status(const QuotaScreen* screen) {
             if(screen->ble_radio_connected) return "BLE connecting";
             return screen->has_data ? "BLE offline" : "Waiting for Mac";
         }
-        if(!screen->has_data) return screen->source_error ? "Check Mac" : "Waiting for quotas";
-        if(screen->source_error || screen->age_seconds > STALE_SECONDS ||
-           !screen->tasks_available || screen->tasks_age_seconds > TASK_STALE_SECONDS) {
+        if(!screen->has_data) return screen->source_error ? "BLE no quotas" : "BLE connected";
+        if(screen->source_error || screen->age_seconds > STALE_SECONDS) {
             return "BLE stale";
         }
         return "BLE live";
@@ -168,14 +167,14 @@ static const char* link_status(const QuotaScreen* screen) {
     }
     if(!screen->linked) {
         return screen->has_data ? localized(french, "Offline", "Hors ligne") :
-                                  localized(french, "Connect to PC", "Branche le PC");
+                                  localized(french, "Connect to Mac", "Branche le Mac");
     }
-    if(screen->source_error) return screen->has_data ? last_reading : localized(french, "Check PC", "Voir le PC");
+    if(screen->source_error) {
+        return screen->has_data ? last_reading :
+                                  localized(french, "Quotas unavailable", "Quotas absents");
+    }
     if(!screen->has_data) return localized(french, "Waiting for relay", "Attente du relais");
     if(screen->age_seconds > STALE_SECONDS) return last_reading;
-    if(screen->windows[0].used_percent < 0 && screen->windows[1].used_percent < 0) {
-        return localized(french, "Quotas unavailable", "Quotas absents");
-    }
     return localized(french, "Live", "En direct");
 }
 
@@ -436,6 +435,7 @@ int32_t codex_quotas_app(void* context) {
     // Closing the console lets its RPC session release the USB mode lock.
     cli_vcp_disable(cli);
 
+    bool usb_session_ready = false;
     QuotaParser parser = {0};
     QuotaSnapshot snapshot = {.task_count = -1};
     uint32_t received_at = 0;
@@ -496,8 +496,10 @@ int32_t codex_quotas_app(void* context) {
             }
         }
 
-        bool linked = screen.usb_enabled &&
-                            (furi_hal_cdc_get_ctrl_line_state(USB_DATA_PORT) & CdcCtrlLineDTR);
+        const bool usb_connected = screen.usb_enabled &&
+                                   (furi_hal_cdc_get_ctrl_line_state(USB_DATA_PORT) & CdcCtrlLineDTR);
+        if(!usb_connected || (flags & QuotaEventUsbDown)) usb_session_ready = false;
+        bool linked = usb_connected && usb_session_ready;
 #ifdef CODEX_QUOTAS_BLE
         if(ble) {
             const bool radio = quota_ble_connected(ble);
@@ -527,7 +529,7 @@ int32_t codex_quotas_app(void* context) {
         {
             uint8_t data[CDC_DATA_SZ];
             size_t count = 0;
-            bool receive = linked;
+            bool receive = usb_connected;
 #ifdef CODEX_QUOTAS_BLE
             if(ble && (flags & QuotaEventBleRx)) {
                 count = quota_ble_read(ble, data, sizeof(data));
@@ -547,8 +549,13 @@ int32_t codex_quotas_app(void* context) {
                     if(!ble_session_ready && message != QuotaMessageProbe) continue;
                 } else
 #endif
+                {
                     message = quota_parse_byte(&parser, data[i], &snapshot);
+                    if(!usb_session_ready && message != QuotaMessageProbe) continue;
+                }
                 if(message == QuotaMessageProbe) {
+                    screen.tasks_available = false;
+                    snapshot.task_count = -1;
                     uint8_t reply[] = "CQ1 READY\n";
 #ifdef CODEX_QUOTAS_BLE
                     if(ble) {
@@ -557,39 +564,49 @@ int32_t codex_quotas_app(void* context) {
                         repaint = true;
                     } else
 #endif
+                    {
                         furi_hal_cdc_send(USB_DATA_PORT, reply, sizeof(reply) - 1);
+                        usb_session_ready = true;
+                        screen.linked = true;
+                        repaint = true;
+                    }
                 } else if(message == QuotaMessageError) {
                     screen.source_error = true;
                     repaint = true;
                 } else if(message == QuotaMessageRead || message == QuotaMessageDemo) {
-                    memcpy(screen.windows, snapshot.windows, sizeof(screen.windows));
-                    received_at = furi_get_tick();
-                    screen.age_seconds = 0;
-                    screen.has_data = true;
-                    screen.demo = (message == QuotaMessageDemo);
-                    screen.source_error = false;
+                    if(snapshot.windows[0].used_percent >= 0 || snapshot.windows[1].used_percent >= 0) {
+                        memcpy(screen.windows, snapshot.windows, sizeof(screen.windows));
+                        received_at = furi_get_tick();
+                        screen.age_seconds = 0;
+                        screen.has_data = true;
+                        screen.demo = (message == QuotaMessageDemo);
+                        screen.source_error = false;
+                    } else {
+                        screen.source_error = true;
+                    }
                     repaint = true;
                 } else if(message == QuotaMessageTaskSummary) {
-                    tasks_received_at = furi_get_tick();
-                    screen.tasks_age_seconds = 0;
-                    screen.tasks_available = snapshot.task_count >= 0;
-                    if(screen.tasks_available) {
+                    screen.tasks_available = snapshot.task_count == 0;
+                    memset(screen.tasks, 0, sizeof(screen.tasks));
+                    if(snapshot.task_count >= 0) {
                         screen.task_count = (uint8_t)snapshot.task_count;
                         screen.task_extra = snapshot.task_extra;
-                        if(screen.task_count == 0) memset(screen.tasks, 0, sizeof(screen.tasks));
                     }
+                    tasks_received_at = furi_get_tick();
+                    screen.tasks_age_seconds = 0;
                     repaint = true;
                 } else if(message == QuotaMessageTaskRow) {
-                    if(snapshot.task_count >= 0) {
-                        for(size_t index = 0; index < QUOTA_TASK_COUNT; index++) {
-                            if(snapshot.tasks[index].title[0] && index < screen.task_count) {
-                                screen.tasks[index] = snapshot.tasks[index];
-                            }
+                    if(snapshot.task_count > 0) {
+                        bool complete = true;
+                        for(size_t index = 0; index < screen.task_count; index++) {
+                            complete &= snapshot.tasks[index].title[0] != '\0';
                         }
-                        tasks_received_at = furi_get_tick();
-                        screen.tasks_age_seconds = 0;
+                        if(complete) {
+                            memcpy(screen.tasks, snapshot.tasks, sizeof(screen.tasks));
+                            screen.tasks_available = true;
+                            repaint = true;
+                        }
                     }
-                    repaint = true;
                 } else if(message == QuotaMessageTaskFinished) {
 #ifdef CODEX_QUOTAS_BLE
                     if(ble) {

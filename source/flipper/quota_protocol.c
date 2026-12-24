@@ -56,7 +56,7 @@ static QuotaMessage parse_line(const char* line, QuotaSnapshot* snapshot) {
         }
         snapshot->task_count = count;
         snapshot->task_extra = (uint8_t)extra;
-        if(count >= 0) memset(snapshot->tasks, 0, sizeof(snapshot->tasks));
+        memset(snapshot->tasks, 0, sizeof(snapshot->tasks));
         return QuotaMessageTaskSummary;
     }
 
